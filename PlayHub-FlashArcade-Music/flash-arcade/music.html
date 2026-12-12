@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music Player — アップロードして再生</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f0f12;
+      --surface: #1a1a22;
+      --surface2: #242430;
+      --border: #2e2e3a;
+      --text: #f0f0f5;
+      --muted: #9898a8;
+      --accent: #7c5cff;
+      --accent-hover: #9478ff;
+      --danger: #ff5c7a;
+      --success: #3dd68c;
+      --radius: 12px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Segoe UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 20px 80px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(135deg, #fff 30%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 8px;
+    }
+
+    .notice {
+      background: rgba(124, 92, 255, 0.12);
+      border: 1px solid rgba(124, 92, 255, 0.3);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      font-size: 0.85rem;
+      color: #c4b5ff;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .notice svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 40px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 24px;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.dragover {
+      border-color: var(--accent);
+      background: rgba(124, 92, 255, 0.08);
+    }
+
+    .upload-zone svg {
+      width: 48px;
+      height: 48px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .upload-zone h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .upload-zone p {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .upload-zone input {
+      display: none;
+    }
+
+    /* Player bar */
+    .player {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .now-playing {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text);
+    }
+
+    .now-playing .label {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 0.8rem;
+      margin-right: 6px;
+    }
+
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .time {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 40px;
+    }
+
+    .progress {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--surface2);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .progress::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: none;
+    }
+
+    .progress::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: none;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      transition: background 0.15s, transform 0.1s;
+      font-family: inherit;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .btn-icon {
+      width: 44px;
+      height: 44px;
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    .btn-icon:hover:not(:disabled) {
+      background: var(--border);
+    }
+
+    .btn-play {
+      width: 52px;
+      height: 52px;
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-play:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      padding: 10px 18px;
+      background: var(--surface2);
+      color: var(--text);
+      border-radius: 8px;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--border);
+    }
+
+    .btn-primary {
+      padding: 10px 18px;
+      background: var(--accent);
+      color: #fff;
+      border-radius: 8px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-danger {
+      padding: 8px 14px;
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid rgba(255, 92, 122, 0.4);
+      border-radius: 8px;
+      font-size: 0.8rem;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(255, 92, 122, 0.15);
+    }
+
+    /* Track list */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-header h2 {
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .track-count {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    .track-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .track {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .track.active {
+      border-color: var(--accent);
+      background: rgba(124, 92, 255, 0.1);
+    }
+
+    .track-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .track.active .track-num {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .track-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .track-name {
+      font-size: 0.9rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .track-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .track-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .track-actions .btn-icon {
+      width: 36px;
+      height: 36px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .actions-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 20px;
+      justify-content: flex-end;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 40px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* Volume */
+    .volume-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      justify-content: center;
+    }
+
+    .volume {
+      width: 100px;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--surface2);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .volume::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--muted);
+      cursor: pointer;
+      border: none;
+    }
+
+    @media (max-width: 480px) {
+      .container {
+        padding: 20px 14px 60px;
+      }
+      header h1 {
+        font-size: 1.4rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Music Player</h1>
+      <p>音楽をアップロードして再生 · リロードで消えます</p>
+    </header>
+
+    <div class="notice">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <span>ファイルはブラウザのメモリ上だけに保持されます。ページをリロードするとすべて消えます。サーバーには一切送信されません。</span>
+    </div>
+
+    <div class="upload-zone" id="dropZone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <h2>音楽ファイルをドロップ or クリック</h2>
+      <p>MP3 / WAV / OGG / M4A / FLAC など対応</p>
+      <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac,.webm" multiple />
+    </div>
+
+    <div class="player" id="playerBar" style="display:none;">
+      <div class="now-playing">
+        <span class="label">再生中</span>
+        <span id="nowTitle">—</span>
+      </div>
+      <div class="progress-row">
+        <span class="time" id="currentTime">0:00</span>
+        <input type="range" class="progress" id="progress" value="0" min="0" max="100" step="0.1" />
+        <span class="time" id="duration">0:00</span>
+      </div>
+      <div class="controls">
+        <button class="btn btn-icon" id="btnPrev" title="前の曲" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+        </button>
+        <button class="btn btn-play" id="btnPlay" title="再生/一時停止" disabled>
+          <svg id="iconPlay" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="iconPause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+        </button>
+        <button class="btn btn-icon" id="btnNext" title="次の曲" disabled>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+      </div>
+      <div class="volume-row">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" opacity="0.6"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+        <input type="range" class="volume" id="volume" min="0" max="1" step="0.01" value="0.9" />
+      </div>
+    </div>
+
+    <div class="section-header">
+      <h2>プレイリスト</h2>
+      <span class="track-count" id="trackCount">0 曲</span>
+    </div>
+
+    <ul class="track-list" id="trackList">
+      <li class="empty" id="emptyState">まだ曲がありません。上からファイルを追加してください。</li>
+    </ul>
+
+    <div class="actions-bar" id="actionsBar" style="display:none;">
+      <button class="btn btn-danger" id="btnClear">すべて削除</button>
+      <button class="btn btn-primary" id="btnZip">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        ZIPでダウンロード
+      </button>
+    </div>
+
+    <footer>
+      すべてブラウザ内で動作 · データはどこにも保存されません
+    </footer>
+  </div>
+
+  <audio id="audio" preload="metadata"></audio>
+
+  <script>
+    // ----- State (in-memory only) -----
+    const tracks = []; // { id, name, size, type, blob, url, duration }
+    let currentIndex = -1;
+    let isSeeking = false;
+
+    // ----- DOM -----
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const trackList = document.getElementById("trackList");
+    const emptyState = document.getElementById("emptyState");
+    const trackCount = document.getElementById("trackCount");
+    const actionsBar = document.getElementById("actionsBar");
+    const playerBar = document.getElementById("playerBar");
+    const audio = document.getElementById("audio");
+    const nowTitle = document.getElementById("nowTitle");
+    const progress = document.getElementById("progress");
+    const currentTimeEl = document.getElementById("currentTime");
+    const durationEl = document.getElementById("duration");
+    const btnPlay = document.getElementById("btnPlay");
+    const btnPrev = document.getElementById("btnPrev");
+    const btnNext = document.getElementById("btnNext");
+    const btnClear = document.getElementById("btnClear");
+    const btnZip = document.getElementById("btnZip");
+    const volume = document.getElementById("volume");
+    const iconPlay = document.getElementById("iconPlay");
+    const iconPause = document.getElementById("iconPause");
+
+    // ----- Helpers -----
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return m + ":" + String(s).padStart(2, "0");
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    function updateUI() {
+      trackCount.textContent = tracks.length + " 曲";
+      actionsBar.style.display = tracks.length ? "flex" : "none";
+      playerBar.style.display = tracks.length ? "block" : "none";
+      emptyState.style.display = tracks.length ? "none" : "block";
+
+      btnPrev.disabled = tracks.length === 0;
+      btnNext.disabled = tracks.length === 0;
+      btnPlay.disabled = tracks.length === 0;
+
+      // Rebuild list
+      const items = trackList.querySelectorAll(".track");
+      items.forEach((el) => el.remove());
+
+      tracks.forEach((t, i) => {
+        const li = document.createElement("li");
+        li.className = "track" + (i === currentIndex ? " active" : "");
+        li.dataset.index = i;
+        li.innerHTML = `
+          <div class="track-num">${i + 1}</div>
+          <div class="track-info">
+            <div class="track-name" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</div>
+            <div class="track-meta">${formatSize(t.size)}${t.duration ? " · " + formatTime(t.duration) : ""}</div>
+          </div>
+          <div class="track-actions">
+            <button class="btn btn-icon" data-action="play" title="再生">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button class="btn btn-icon" data-action="remove" title="削除">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        `;
+        trackList.appendChild(li);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // ----- Add files -----
+    function addFiles(fileList) {
+      const files = Array.from(fileList).filter((f) =>
+        f.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac|aac|webm)$/i.test(f.name)
+      );
+      if (!files.length) return;
+
+      files.forEach((file) => {
+        const id = Date.now() + Math.random().toString(36).slice(2);
+        const url = URL.createObjectURL(file);
+        const track = {
+          id,
+          name: file.name,
+          size: file.size,
+          type: file.type || "audio/mpeg",
+          blob: file,
+          url,
+          duration: 0,
+        };
+        tracks.push(track);
+
+        // Probe duration
+        const a = new Audio();
+        a.preload = "metadata";
+        a.src = url;
+        a.addEventListener("loadedmetadata", () => {
+          track.duration = a.duration;
+          updateUI();
+        });
+      });
+
+      updateUI();
+
+      if (currentIndex === -1 && tracks.length) {
+        playTrack(0);
+      }
+    }
+
+    // ----- Playback -----
+    function playTrack(index) {
+      if (index < 0 || index >= tracks.length) return;
+      currentIndex = index;
+      const t = tracks[index];
+      audio.src = t.url;
+      audio.play().catch(() => {});
+      nowTitle.textContent = t.name;
+      updateUI();
+      setPlayIcon(true);
+    }
+
+    function setPlayIcon(playing) {
+      iconPlay.style.display = playing ? "none" : "block";
+      iconPause.style.display = playing ? "block" : "none";
+    }
+
+    function togglePlay() {
+      if (!tracks.length) return;
+      if (currentIndex === -1) {
+        playTrack(0);
+        return;
+      }
+      if (audio.paused) {
+        audio.play().catch(() => {});
+        setPlayIcon(true);
+      } else {
+        audio.pause();
+        setPlayIcon(false);
+      }
+    }
+
+    function playNext() {
+      if (!tracks.length) return;
+      const next = (currentIndex + 1) % tracks.length;
+      playTrack(next);
+    }
+
+    function playPrev() {
+      if (!tracks.length) return;
+      const prev = currentIndex <= 0 ? tracks.length - 1 : currentIndex - 1;
+      playTrack(prev);
+    }
+
+    function removeTrack(index) {
+      const t = tracks[index];
+      URL.revokeObjectURL(t.url);
+      tracks.splice(index, 1);
+
+      if (tracks.length === 0) {
+        audio.pause();
+        audio.removeAttribute("src");
+        currentIndex = -1;
+        nowTitle.textContent = "—";
+        setPlayIcon(false);
+      } else if (index === currentIndex) {
+        // Currently playing was removed
+        const newIndex = Math.min(index, tracks.length - 1);
+        playTrack(newIndex);
+      } else if (index < currentIndex) {
+        currentIndex--;
+      }
+      updateUI();
+    }
+
+    function clearAll() {
+      tracks.forEach((t) => URL.revokeObjectURL(t.url));
+      tracks.length = 0;
+      audio.pause();
+      audio.removeAttribute("src");
+      currentIndex = -1;
+      nowTitle.textContent = "—";
+      progress.value = 0;
+      currentTimeEl.textContent = "0:00";
+      durationEl.textContent = "0:00";
+      setPlayIcon(false);
+      updateUI();
+    }
+
+    // ----- ZIP download -----
+    async function downloadZip() {
+      if (!tracks.length) return;
+      btnZip.disabled = true;
+      btnZip.textContent = "作成中…";
+
+      try {
+        const zip = new JSZip();
+        // Avoid name collisions
+        const used = new Map();
+        tracks.forEach((t) => {
+          let name = t.name;
+          if (used.has(name)) {
+            const n = used.get(name) + 1;
+            used.set(name, n);
+            const dot = name.lastIndexOf(".");
+            name = dot > 0
+              ? name.slice(0, dot) + " (" + n + ")" + name.slice(dot)
+              : name + " (" + n + ")";
+          } else {
+            used.set(name, 1);
+          }
+          zip.file(name, t.blob);
+        });
+
+        const blob = await zip.generateAsync({ type: "blob" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "music-playlist.zip";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      } catch (err) {
+        alert("ZIPの作成に失敗しました: " + err.message);
+      } finally {
+        btnZip.disabled = false;
+        btnZip.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          ZIPでダウンロード
+        `;
+      }
+    }
+
+    // ----- Events -----
+    dropZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      addFiles(e.target.files);
+      fileInput.value = "";
+    });
+
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    });
+
+    trackList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-action]");
+      if (!btn) return;
+      const li = btn.closest(".track");
+      const index = Number(li.dataset.index);
+      if (btn.dataset.action === "play") playTrack(index);
+      if (btn.dataset.action === "remove") removeTrack(index);
+    });
+
+    // Double-click track to play
+    trackList.addEventListener("dblclick", (e) => {
+      const li = e.target.closest(".track");
+      if (li) playTrack(Number(li.dataset.index));
+    });
+
+    btnPlay.addEventListener("click", togglePlay);
+    btnNext.addEventListener("click", playNext);
+    btnPrev.addEventListener("click", playPrev);
+    btnClear.addEventListener("click", () => {
+      if (confirm("すべての曲を削除しますか？")) clearAll();
+    });
+    btnZip.addEventListener("click", downloadZip);
+
+    volume.addEventListener("input", () => {
+      audio.volume = Number(volume.value);
+    });
+    audio.volume = Number(volume.value);
+
+    progress.addEventListener("input", () => {
+      isSeeking = true;
+      const t = (progress.value / 100) * (audio.duration || 0);
+      currentTimeEl.textContent = formatTime(t);
+    });
+    progress.addEventListener("change", () => {
+      const t = (progress.value / 100) * (audio.duration || 0);
+      audio.currentTime = t;
+      isSeeking = false;
+    });
+
+    audio.addEventListener("timeupdate", () => {
+      if (isSeeking || !audio.duration) return;
+      progress.value = (audio.currentTime / audio.duration) * 100;
+      currentTimeEl.textContent = formatTime(audio.currentTime);
+    });
+    audio.addEventListener("loadedmetadata", () => {
+      durationEl.textContent = formatTime(audio.duration);
+    });
+    audio.addEventListener("play", () => setPlayIcon(true));
+    audio.addEventListener("pause", () => setPlayIcon(false));
+    audio.addEventListener("ended", playNext);
+
+    // Keyboard
+    document.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.code === "ArrowRight") {
+        playNext();
+      } else if (e.code === "ArrowLeft") {
+        playPrev();
+      }
+    });
+
+    // Initial
+    updateUI();
+  </script>
+</body>
+</html>
